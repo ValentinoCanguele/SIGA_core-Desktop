@@ -1,12 +1,10 @@
 import {AbstractSecurityRule} from './AbstractSecurityModule.js';
-import * as Electron from 'electron';
-import {URL} from 'node:url';
+import type * as Electron from 'electron';
+import {openExternally} from './ExternalUrls.js';
 
 /**
- * Block navigation to origins not on the allowlist.
- *
- * Navigation exploits are quite common. If an attacker can convince the app to navigate away from its current page,
- * they can possibly force the app to open arbitrary web resources/websites on the web.
+ * A janela só navega dentro do SIGA Plus. Uma ligação para outro site não a leva para lá:
+ * abre no navegador do computador.
  *
  * @see https://www.electronjs.org/docs/latest/tutorial/security#13-disable-or-limit-navigation
  */
@@ -15,27 +13,28 @@ export class BlockNotAllowedOrigins extends AbstractSecurityRule {
 
   constructor(allowedOrigins: Set<string> = new Set) {
     super();
-    this.#allowedOrigins = structuredClone(allowedOrigins)
+    this.#allowedOrigins = structuredClone(allowedOrigins);
   }
 
   applyRule(contents: Electron.WebContents): Promise<void> | void {
-
     contents.on('will-navigate', (event, url) => {
-      const {origin} = new URL(url);
+      let origin: string;
+      try {
+        origin = new URL(url).origin;
+      } catch {
+        origin = '';
+      }
       if (this.#allowedOrigins.has(origin)) {
         return;
       }
 
-      // Prevent navigation
       event.preventDefault();
-
-      if (import.meta.env.DEV) {
-        console.warn(`Blocked navigating to disallowed origin: ${origin}`);
-      }
+      openExternally(url);
     });
+
+    contents.on('will-attach-webview', (event) => event.preventDefault());
   }
 }
-
 
 export function allowInternalOrigins(...args: ConstructorParameters<typeof BlockNotAllowedOrigins>): BlockNotAllowedOrigins {
   return new BlockNotAllowedOrigins(...args);

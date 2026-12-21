@@ -1,0 +1,14 @@
+name: Preparar
+description: Node e as dependências, fixadas pelo package-lock.json.
+
+runs:
+  using: "composite"
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: 'lts/*'
+        cache: npm
+
+    - name: Instalar as dependências
+      run: npm ci
+      shell: bash

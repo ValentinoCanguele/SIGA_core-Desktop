@@ -5,19 +5,38 @@ import {pathToFileURL} from 'node:url';
 
 export default /** @type import('electron-builder').Configuration */
 ({
+  appId: 'com.portal-siga.siga-plus',
+  productName: 'SIGA Plus',
+  executableName: 'siga-plus',
+  copyright: `© ${new Date().getFullYear()} SIGA Plus`,
   directories: {
     output: 'dist',
     buildResources: 'buildResources',
   },
-  generateUpdatesFilesForAllChannels: true,
-  linux: {
-    target: ['deb'],
-  },
   /**
-   * It is recommended to avoid using non-standard characters such as spaces in artifact names,
-   * as they can unpredictably change during deployment, making them impossible to locate and download for update.
+   * Sem espaços no nome dos ficheiros: o GitHub troca-os por pontos ao publicar,
+   * e a actualização automática deixaria de os encontrar.
    */
-  artifactName: '${productName}-${version}-${os}-${arch}.${ext}',
+  artifactName: 'SIGA-Plus-${version}-${os}-${arch}.${ext}',
+  win: {
+    target: ['nsis'],
+  },
+  nsis: {
+    oneClick: false,
+    allowToChangeInstallationDirectory: true,
+    shortcutName: 'SIGA Plus',
+    uninstallDisplayName: 'SIGA Plus',
+  },
+  mac: {
+    category: 'public.app-category.education',
+    target: ['dmg', 'zip'],
+  },
+  linux: {
+    target: ['deb', 'AppImage'],
+    category: 'Education',
+    maintainer: 'SIGA Plus',
+    synopsis: 'Gestão escolar integrada',
+  },
   files: [
     'LICENSE*',
     pkg.main,

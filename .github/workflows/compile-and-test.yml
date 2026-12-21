@@ -3,15 +3,7 @@ name: Compile and test
 on:
   workflow_call:
     inputs:
-      renderer-template:
-        description: Define what vite template should be used to create renderer in case if renderer package doesn't exist
-        required: false
-        type: string
-        default: ''
       app-version:
-        required: true
-        type: string
-      distribution-channel:
         required: true
         type: string
 
@@ -31,15 +23,12 @@ env:
   npm_config_fund: false
 
 jobs:
-  typeckeck:
+  typecheck:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/init-template-with-renderer
-        name: Setup boilerplate
-        with:
-          renderer-template: ${{inputs.renderer-template}}
-      - run: npm run typecheck --if-present
+      - uses: ./.github/actions/setup
+      - run: npm run typecheck
 
   compile:
     strategy:
@@ -52,28 +41,27 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-      - uses: ./.github/actions/init-template-with-renderer
-        name: Setup boilerplate
-        with:
-          renderer-template: ${{inputs.renderer-template}}
+      - uses: ./.github/actions/setup
 
-      - run: npm version "${{inputs.app-version}}" --no-git-tag-version
+      - run: npm version "${{ inputs.app-version }}" --no-git-tag-version
       - run: npm run compile -- -p never
-        env:
-          VITE_DISTRIBUTION_CHANNEL: ${{inputs.distribution-channel}}
 
-      - run: npm run test --if-present
+      - run: npm run test -- --trace off
         if: matrix.os != 'ubuntu-latest'
 
-      - run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test --if-present
+      - run: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test -- --trace off
         if: matrix.os == 'ubuntu-latest'
 
       - uses: actions/attest-build-provenance@v4
+        if: github.event_name != 'pull_request'
         with:
-          subject-path: "dist/root*, dist/latest*.yml"
+          subject-path: "dist/SIGA-Plus-*, dist/latest*.yml"
 
-      - name: Upload compiled app
+      - name: Guardar os instaladores
         uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.os }}-${{inputs.distribution-channel}}
-          path: dist
+          name: siga-plus-${{ matrix.os }}
+          if-no-files-found: error
+          path: |
+            dist/SIGA-Plus-*
+            dist/latest*.yml

@@ -1,11 +1,7 @@
 export type AppInitConfig = {
-  preload: {
-    path: string;
-  };
-
-  renderer:
-    | {
-        path: string;
-      }
-    | URL;
+  /**
+   * O endereço que a janela abre. Vazio: o SIGA Plus publicado.
+   * Ver {@link resolveStartUrl}.
+   */
+  startUrl?: string | null;
 };

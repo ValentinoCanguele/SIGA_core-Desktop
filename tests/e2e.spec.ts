@@ -1,166 +1,162 @@
-import type {ElectronApplication, JSHandle} from 'playwright';
+import type {ElectronApplication, JSHandle, Page} from 'playwright';
 import {_electron as electron} from 'playwright';
-import {expect, test as base} from '@playwright/test';
+import {expect, test} from '@playwright/test';
 import type {BrowserWindow} from 'electron';
 import {globSync} from 'glob';
 import {platform} from 'node:process';
-import {createHash} from 'node:crypto';
+import {createServer, type Server} from 'node:http';
+import type {AddressInfo} from 'node:net';
 
 process.env.PLAYWRIGHT_TEST = 'true';
 
-// Declare the types of your fixtures.
-type TestFixtures = {
-  electronApp: ElectronApplication;
-  electronVersions: NodeJS.ProcessVersions;
-};
+/** Uma página no lugar do SIGA Plus, servida no próprio computador: os testes não dependem da internet. */
+const sigaPage = (heading: string) => `<!doctype html>
+<html lang="pt">
+<head><meta charset="utf-8"><title>SIGA Plus (teste)</title></head>
+<body>
+  <h1>${heading}</h1>
+  <a id="fora" href="https://example.com/fora">Site de fora</a>
+  <button id="janela" type="button" onclick="window.open('https://example.com/janela')">Janela nova</button>
+  <a id="dentro" href="/outra">Outra página do SIGA</a>
+</body>
+</html>`;
 
-const test = base.extend<TestFixtures>({
-  electronApp: [async ({}, use) => {
+function startSigaServer(port = 0): Promise<Server> {
+  const server = createServer((req, res) => {
+    res.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+    res.end(sigaPage(req.url === '/outra' ? 'Outra página' : 'SIGA Plus de teste'));
+  });
+  return new Promise((resolve) => server.listen(port, '127.0.0.1', () => resolve(server)));
+}
 
-    /**
-     * Executable path depends on root package name!
-     */
-    let executablePattern = 'dist/*/root{,.*}';
-    if (platform === 'darwin') {
-      executablePattern += '/Contents/*/root';
+const serverUrl = (server: Server) => `http://127.0.0.1:${(server.address() as AddressInfo).port}/app`;
+
+function executablePath() {
+  // O nome do executável vem de executableName/productName, em electron-builder.mjs.
+  const pattern = platform === 'darwin' ? 'dist/mac*/*.app/Contents/MacOS/*' : 'dist/*-unpacked/siga-plus{,.exe}';
+  const [path] = globSync(pattern);
+  if (!path) {
+    throw new Error(`Executável da app não encontrado (${pattern}). Corra antes: npm run compile`);
+  }
+  return path;
+}
+
+async function launch(sigaUrl: string): Promise<ElectronApplication> {
+  const app = await electron.launch({
+    executablePath: executablePath(),
+    args: ['--no-sandbox'],
+    env: {...process.env, SIGA_URL: sigaUrl},
+  });
+  app.on('console', (msg) => {
+    if (msg.type() === 'error') {
+      console.error(`[electron][${msg.type()}] ${msg.text()}`);
     }
+  });
+  return app;
+}
 
-    const [executablePath] = globSync(executablePattern);
-    if (!executablePath) {
-      throw new Error('App Executable path not found');
-    }
+test.describe.configure({mode: 'serial'});
 
-    const electronApp = await electron.launch({
-      executablePath: executablePath,
-      args: ['--no-sandbox'],
-    });
+test.describe('Com o SIGA Plus a responder', () => {
+  let server: Server;
+  let app: ElectronApplication;
+  let page: Page;
+  let sigaUrl: string;
 
-    electronApp.on('console', (msg) => {
-      if (msg.type() === 'error') {
-        console.error(`[electron][${msg.type()}] ${msg.text()}`);
-      }
-    });
-
-    await use(electronApp);
-
-    // This code runs after all the tests in the worker process.
-    await electronApp.close();
-  }, {scope: 'worker', auto: true} as any],
-
-  page: async ({electronApp}, use) => {
-    const page = await electronApp.firstWindow();
-    // capture errors
-    page.on('pageerror', (error) => {
-      console.error(error);
-    });
-    // capture console messages
-    page.on('console', (msg) => {
-      console.log(msg.text());
-    });
-
+  test.beforeAll(async () => {
+    server = await startSigaServer();
+    sigaUrl = serverUrl(server);
+    app = await launch(sigaUrl);
+    page = await app.firstWindow();
     await page.waitForLoadState('load');
-    await use(page);
-  },
+  });
 
-  electronVersions: async ({electronApp}, use) => {
-    await use(await electronApp.evaluate(() => process.versions));
-  },
+  test.afterAll(async () => {
+    await app?.close();
+    server?.close();
+  });
+
+  test('a janela abre visível, sem falhas e sem ferramentas de programador', async () => {
+    const window: JSHandle<BrowserWindow> = await app.browserWindow(page);
+    const state = await window.evaluate((w) => new Promise<{visible: boolean; devTools: boolean; crashed: boolean}>((resolve) => {
+      const get = () => ({visible: w.isVisible(), devTools: w.webContents.isDevToolsOpened(), crashed: w.webContents.isCrashed()});
+      if (w.isVisible()) resolve(get()); else w.once('show', () => resolve(get()));
+    }));
+
+    expect(state.crashed, 'A app foi abaixo').toBe(false);
+    expect(state.visible, 'A janela não ficou visível').toBe(true);
+    expect(state.devTools, 'As ferramentas de programador estavam abertas').toBe(false);
+  });
+
+  test('abre o endereço do SIGA Plus', async () => {
+    expect(page.url()).toBe(sigaUrl);
+    await expect(page.getByRole('heading', {name: 'SIGA Plus de teste'})).toBeVisible();
+  });
+
+  test('a página não tem acesso ao Node nem ao Electron', async () => {
+    const window: JSHandle<BrowserWindow> = await app.browserWindow(page);
+    const prefs = await window.evaluate((w) => w.webContents.getLastWebPreferences());
+    expect(prefs?.sandbox).toBe(true);
+    expect(prefs?.contextIsolation).toBe(true);
+    expect(prefs?.nodeIntegration).toBe(false);
+
+    const exposed = await page.evaluate(() => ({
+      require: typeof (globalThis as any).require,
+      process: typeof (globalThis as any).process,
+    }));
+    expect(exposed).toEqual({require: 'undefined', process: 'undefined'});
+  });
+
+  test('dentro do SIGA Plus navega normalmente', async () => {
+    await page.click('#dentro');
+    await expect(page.getByRole('heading', {name: 'Outra página'})).toBeVisible();
+    expect(new URL(page.url()).pathname).toBe('/outra');
+  });
+
+  test('ligações para fora abrem no navegador, e a janela fica no SIGA Plus', async () => {
+    await app.evaluate(({shell}) => {
+      (globalThis as any).__abertos = [];
+      shell.openExternal = async (url: string) => {
+        (globalThis as any).__abertos.push(url);
+      };
+    });
+
+    // Clique pela própria página: a navegação para fora é cancelada, e o page.click()
+    // do Playwright ficaria à espera dela.
+    await page.evaluate(() => {
+      document.getElementById('fora')!.click();
+      document.getElementById('janela')!.click();
+    });
+    await expect.poll(() => app.evaluate(() => [...(globalThis as any).__abertos as string[]].sort()))
+      .toEqual(['https://example.com/fora', 'https://example.com/janela']);
+
+    expect(new URL(page.url()).origin).toBe(new URL(sigaUrl).origin);
+    expect(app.windows()).toHaveLength(1);
+  });
 });
 
+test.describe('Sem ligação ao SIGA Plus', () => {
+  let app: ElectronApplication;
+  let server: Server | undefined;
 
-test('Main window state', async ({electronApp, page}) => {
-  const window: JSHandle<BrowserWindow> = await electronApp.browserWindow(page);
-  const windowState = await window.evaluate(
-    (mainWindow): Promise<{isVisible: boolean; isDevToolsOpened: boolean; isCrashed: boolean}> => {
-      const getState = () => ({
-        isVisible: mainWindow.isVisible(),
-        isDevToolsOpened: mainWindow.webContents.isDevToolsOpened(),
-        isCrashed: mainWindow.webContents.isCrashed(),
-      });
-
-      return new Promise(resolve => {
-        /**
-         * The main window is created hidden, and is shown only when it is ready.
-         * See {@link ../packages/main/src/mainWindow.ts} function
-         */
-        if (mainWindow.isVisible()) {
-          resolve(getState());
-        } else {
-          mainWindow.once('ready-to-show', () => resolve(getState()));
-        }
-      });
-    },
-  );
-
-  expect(windowState.isCrashed, 'The app has crashed').toEqual(false);
-  expect(windowState.isVisible, 'The main window was not visible').toEqual(true);
-  expect(windowState.isDevToolsOpened, 'The DevTools panel was open').toEqual(false);
-});
-
-test.describe('Main window web content', async () => {
-
-  test('The main window has an interactive button', async ({page}) => {
-    const element = page.getByRole('button');
-    await expect(element).toBeVisible();
-    await expect(element).toHaveText('count is 0');
-    await element.click();
-    await expect(element).toHaveText('count is 1');
+  test.afterAll(async () => {
+    await app?.close();
+    server?.close();
   });
 
-  test('The main window has a vite logo', async ({page}) => {
-    const element = page.getByAltText('Vite logo');
-    await expect(element).toBeVisible();
-    await expect(element).toHaveRole('img');
-    const imgState = await element.evaluate((img: HTMLImageElement) => img.complete);
-    const imgNaturalWidth = await element.evaluate((img: HTMLImageElement) => img.naturalWidth);
+  test('mostra «Sem ligação» e volta ao SIGA Plus com «Tentar novamente»', async () => {
+    // Uma porta livre, ainda sem ninguém a ouvir.
+    const probe = await startSigaServer();
+    const port = (probe.address() as AddressInfo).port;
+    await new Promise((resolve) => probe.close(resolve));
 
-    expect(imgState).toEqual(true);
-    expect(imgNaturalWidth).toBeGreaterThan(0);
-  });
-});
+    app = await launch(`http://127.0.0.1:${port}/app`);
+    const page = await app.firstWindow();
 
-test.describe('Preload context should be exposed', async () => {
-  test.describe(`versions should be exposed`, async () => {
-    test('with same type`', async ({page}) => {
-      const type = await page.evaluate(() => typeof globalThis[btoa('versions')]);
-      expect(type).toEqual('object');
-    });
+    await expect(page.getByRole('heading', {name: 'Sem ligação ao SIGA Plus'})).toBeVisible();
 
-    test('with same value', async ({page, electronVersions}) => {
-      const value = await page.evaluate(() => globalThis[btoa('versions')]);
-      expect(value).toEqual(electronVersions);
-    });
-  });
-
-  test.describe(`sha256sum should be exposed`, async () => {
-    test('with same type`', async ({page}) => {
-      const type = await page.evaluate(() => typeof globalThis[btoa('sha256sum')]);
-      expect(type).toEqual('function');
-    });
-
-    test('with same behavior', async ({page}) => {
-      const testString = btoa(`${Date.now() * Math.random()}`);
-      const expectedValue = createHash('sha256').update(testString).digest('hex');
-      const value = await page.evaluate((str) => globalThis[btoa('sha256sum')](str), testString);
-      expect(value).toEqual(expectedValue);
-    });
-  });
-
-  test.describe(`send should be exposed`, async () => {
-    test('with same type`', async ({page}) => {
-      const type = await page.evaluate(() => typeof globalThis[btoa('send')]);
-      expect(type).toEqual('function');
-    });
-
-    test('with same behavior', async ({page, electronApp}) => {
-      await electronApp.evaluate(async ({ipcMain}) => {
-        ipcMain.handle('test', (event, message) => btoa(message));
-      });
-
-      const testString = btoa(`${Date.now() * Math.random()}`);
-      const expectedValue = btoa(testString);
-      const value = await page.evaluate(async (str) => await globalThis[btoa('send')]('test', str), testString);
-      expect(value).toEqual(expectedValue);
-    });
+    server = await startSigaServer(port);
+    await page.getByRole('button', {name: 'Tentar novamente'}).click();
+    await expect(page.getByRole('heading', {name: 'SIGA Plus de teste'})).toBeVisible();
   });
 });
