@@ -6,9 +6,6 @@ on:
       app-version:
         required: true
         type: string
-      distribution-channel:
-        required: true
-        type: string
 
 permissions:
   contents: write
@@ -17,26 +14,23 @@ defaults:
   run:
     shell: 'bash'
 
-env:
-  NODE_NO_WARNINGS: 1
-  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: 1
-  npm_config_audit: false
-  npm_config_fund: false
-
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment:
-      name: ${{inputs.distribution-channel}}
-      url: https://github.com/${{github.repository}}/releases/tag/v${{inputs.app-version}}
     steps:
-      - name: Download compiled app
+      - name: Juntar os instaladores dos três sistemas
         uses: actions/download-artifact@v8
         with:
-          pattern: "*-${{inputs.distribution-channel}}"
+          pattern: "siga-plus-*"
           path: dist
           merge-multiple: true
 
-      - run: gh release create v${{inputs.app-version}} dist/root* dist/latest*.yml --repo ${{github.repository}}
+      # Os ficheiros latest*.yml dizem à app instalada que há uma versão nova (electron-updater).
+      - name: Publicar a versão
+        run: >-
+          gh release create "v${{ inputs.app-version }}" dist/*
+          --repo "${{ github.repository }}"
+          --title "SIGA Plus ${{ inputs.app-version }}"
+          --notes "Instaladores do SIGA Plus para computador: Windows (.exe), macOS (.dmg) e Linux (.deb, .AppImage)."
         env:
           GH_TOKEN: ${{ github.token }}
