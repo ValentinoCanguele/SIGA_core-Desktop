@@ -33,6 +33,7 @@ export function offlinePage(startUrl: URL, reason = ''): string {
   button { margin-top: 20px; height: 40px; padding: 0 16px; border: 0; border-radius: 10px; background: var(--primary); color: #fff;
            font: inherit; font-weight: 600; cursor: pointer; }
   button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  .copias { margin-top: 10px; }
   .detalhe { margin-top: 16px; font-size: 12px; }
 </style>
 </head>
@@ -41,6 +42,7 @@ export function offlinePage(startUrl: URL, reason = ''): string {
   <p class="marca">SIGA <span>Plus</span></p>
   <h1>Sem ligação ao SIGA Plus</h1>
   <p>Verifique a internet. A app volta a abrir sozinha quando a ligação voltar.</p>
+  <p class="copias">Se guarda cópias de segurança neste computador, abra na pasta delas «Consultar sem internet».</p>
   <button id="tentar" type="button">Tentar novamente</button>
   ${reason ? `<p class="detalhe">Detalhe técnico: ${escapeHtml(reason)}</p>` : ''}
 </main>

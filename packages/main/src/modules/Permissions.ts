@@ -3,10 +3,12 @@ import type {ModuleContext} from '../ModuleContext.js';
 import {session} from 'electron';
 
 /**
- * O que o SIGA Plus pode pedir ao computador: copiar para a área de transferência, avisos e ecrã inteiro.
+ * O que o SIGA Plus pode pedir ao computador: copiar para a área de transferência, avisos, ecrã inteiro
+ * e a pasta das cópias de segurança. Essa pasta é sempre a pessoa que a escolhe, na janela do sistema, e
+ * a página não chega a mais nenhuma. Dada aqui, a autorização dura e a cópia do dia faz-se sozinha.
  * Câmara, microfone, localização e o resto ficam recusados, e nada é dado a outros sites.
  */
-const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'notifications', 'fullscreen']);
+const ALLOWED_PERMISSIONS = new Set(['clipboard-sanitized-write', 'notifications', 'fullscreen', 'fileSystem']);
 
 class Permissions implements AppModule {
   readonly #allowedOrigins: Set<string>;

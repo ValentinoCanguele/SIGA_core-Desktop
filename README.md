@@ -9,6 +9,7 @@ A janela abre o SIGA Plus publicado em **https://escola.portal-siga.com**. É a 
 - Abre directamente a área da escola (`/app`). Sem sessão iniciada, mostra a página de entrada.
 - As ligações para outros sites, os ficheiros do arquivo e o «Ver o site» abrem no navegador do computador. A janela fica sempre no SIGA Plus.
 - Sem internet, mostra «Sem ligação ao SIGA Plus» e volta a abrir sozinha quando a ligação regressa. Também se pode carregar em «Tentar novamente».
+- Guarda uma cópia de segurança da escola por dia, numa pasta que a direcção escolhe uma vez (**Dados → Cópias**). Cada cópia traz as folhas para o Excel, as tabelas em bruto e a página «Consultar sem internet», que abre sem ligação.
 - Lembra o tamanho e o lugar da janela.
 - Tem o menu em português. No Windows e no Linux o menu fica escondido e aparece com a tecla <kbd>Alt</kbd>.
 - Actualiza-se sozinha: descarrega a versão nova das [publicações deste repositório](../../releases) e instala-a quando se fecha a app.
@@ -21,7 +22,11 @@ O conteúdo vem da internet, por isso a página corre isolada:
 - na sandbox do Chromium;
 - só navega em `escola.portal-siga.com`.
 
-Do computador, a página só pode copiar para a área de transferência, mostrar avisos e passar a ecrã inteiro. Câmara, microfone e localização ficam recusados.
+Do computador, a página só pode copiar para a área de transferência, mostrar avisos, passar a ecrã inteiro e escrever na pasta das cópias que a pessoa escolheu na janela do sistema. Não chega a mais nenhuma pasta. Câmara, microfone e localização ficam recusados.
+
+### Os mesmos dados em todo o lado
+
+A app não guarda dados da escola além das cópias que lhe pedirem. O que se faz aqui, no navegador ou na app Android vai para a mesma conta e a mesma base de dados, pela internet. Ao voltar à janela, a app vai buscar o que mudou nos outros aparelhos.
 
 ## Instalar
 

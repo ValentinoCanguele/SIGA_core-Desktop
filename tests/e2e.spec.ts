@@ -33,7 +33,9 @@ const serverUrl = (server: Server) => `http://127.0.0.1:${(server.address() as A
 
 function executablePath() {
   // O nome do executável vem de executableName/productName, em electron-builder.mjs.
-  const pattern = platform === 'darwin' ? 'dist/mac*/*.app/Contents/MacOS/*' : 'dist/*-unpacked/siga-plus{,.exe}';
+  // `dist` pode ter também a versão de outro sistema, que aqui não arranca.
+  const pattern = platform === 'darwin' ? 'dist/mac*/*.app/Contents/MacOS/*'
+    : platform === 'win32' ? 'dist/win*-unpacked/siga-plus.exe' : 'dist/linux*-unpacked/siga-plus';
   const [path] = globSync(pattern);
   if (!path) {
     throw new Error(`Executável da app não encontrado (${pattern}). Corra antes: npm run compile`);
